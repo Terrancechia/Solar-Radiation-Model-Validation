@@ -1,0 +1,357 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.35cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{siunitx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{navy}{HTML}{17324D}
+\definecolor{bluebox}{HTML}{EAF2F8}
+\definecolor{greenbox}{HTML}{EAF7EF}
+\definecolor{orangebox}{HTML}{FFF4E5}
+
+\hypersetup{
+  pdftitle={Validation and Calibration of a Transparent Surface Solar Radiation Approximation},
+  pdfauthor={Terrance Chia Li Yang},
+  pdfsubject={Public methodology note for solar-radiation model validation}
+}
+
+\pagestyle{plain}
+\sisetup{per-mode=symbol,detect-all}
+
+\newcommand{\Rref}{R_{\mathrm{ERA5}}}
+\newcommand{\REPA}{R_{\mathrm{EPA}}}
+\newcommand{\Rmodel}{\widehat{R}_{\mathrm{SW,down}}}
+
+\title{\textbf{Validation and Calibration of a Transparent Surface Solar Radiation Approximation from Solar Geometry and Cloud Cover}}
+\author{Terrance Chia Li Yang}
+\date{Public Portfolio Methodology Note}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This study evaluates a computationally inexpensive approximation of surface downward shortwave radiation using solar geometry and total cloud fraction. The workflow begins with the EPA (1971) clear-sky equation reproduced by Annear and Wells, aligns its solar geometry with hourly ERA5 accumulation intervals, and applies the Kasten--Czeplak cloud-transmission relation. ERA5 surface solar radiation downwards is used as a gridded comparison benchmark rather than as ground truth. Diagnostics first isolate clear-sky magnitude error and then cloud-attenuation error. A first-harmonic seasonal scale reduces pooled leave-one-month-out clear-proxy root-mean-square error (RMSE) from \SI{40.28}{\watt\per\square\metre} to \SI{26.69}{\watt\per\square\metre}, a \SI{33.74}{\percent} reduction. With this clear-sky structure held fixed, calibration of both cloud coefficients reduces pooled leave-one-quarter-out cloudy-condition RMSE from \SI{190.90}{\watt\per\square\metre} to \SI{107.42}{\watt\per\square\metre}, a \SI{43.73}{\percent} reduction. Frozen-coefficient evaluation on the following year produces a similar \SI{43.49}{\percent} cloudy-condition reduction. These stage-specific improvements are not additive, but together show that the transparent model can be materially improved without replacing it with a black-box predictor.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+\section{Objective and scope}
+
+The objective is to test whether hourly surface downward shortwave radiation can be approximated from variables that are widely available in meteorological data: time, latitude, longitude, and total cloud fraction. The intended model is deliberately compact and interpretable. Solar geometry determines the radiation available under clear conditions, while a cloud-response function represents bulk attenuation. The calculation is assessed against ERA5 over a regional grid and developed chronologically so that each additional parameter is introduced only after a reproducible residual pattern identifies its need.
+
+The project is a model-validation and calibration exercise, not a claim that ERA5 is an observational truth. ERA5 combines a numerical weather-prediction model with assimilated observations and is therefore treated as a consistent gridded benchmark \citep{Hersbach2020}. The study evaluates surface shortwave radiation only and does not claim that the fitted coefficients are universal physical constants.
+
+\section{Target variable and evaluation conventions}
+
+\subsection{Surface solar radiation downwards}
+
+The target is total shortwave irradiance incident downward on a horizontal surface. It contains direct solar radiation projected onto the horizontal plane and diffuse shortwave radiation from the sky,
+\begin{equation}
+R_{\mathrm{SW,down}}
+=R_{\mathrm{direct,horizontal}}+R_{\mathrm{diffuse,horizontal}}.
+\label{eq:ghi}
+\end{equation}
+This quantity is comparable in concept to global horizontal irradiance. It is not direct-normal irradiance, net shortwave radiation after surface reflection, longwave radiation, or total net radiation.
+
+ERA5 stores surface solar radiation downwards (SSRD) as accumulated energy in \si{\joule\per\square\metre}. For a one-hour accumulation, the corresponding mean flux is
+\begin{equation}
+\Rref=\frac{\mathrm{SSRD}}{3600\ \mathrm{s}}.
+\label{eq:ssrd-conversion}
+\end{equation}
+Negative values caused by numerical noise are clipped to zero, and non-finite pairs are excluded from all comparisons.
+
+\subsection{Metrics placed before model development}
+
+For paired model estimates $\widehat{R}_i$ and ERA5 values $R_i$, the residual is defined consistently as $e_i=\widehat{R}_i-R_i$. A negative mean bias therefore denotes model underestimation. The primary statistics are
+\begin{align}
+\mathrm{Bias} &= \frac{1}{N}\sum_{i=1}^{N}e_i, \\
+\mathrm{MAE} &= \frac{1}{N}\sum_{i=1}^{N}|e_i|, \\
+\mathrm{RMSE} &= \sqrt{\frac{1}{N}\sum_{i=1}^{N}e_i^2}, \\
+\mathrm{NRMSE} &= \frac{\mathrm{RMSE}}{\overline{R}},
+\end{align}
+supplemented by Pearson correlation $r$. RMSE is the primary selection metric because large radiation errors receive greater weight. Bias diagnoses systematic offset, MAE describes typical absolute error, and correlation measures co-variation but cannot establish agreement by itself.
+
+All primary metrics use common finite daytime grid-hours, defined from the midpoint solar altitude $A_o>0^{\circ}$. Night-time values are explicitly set to zero in the radiation calculation and are not included in the reported daytime RMSE. Exact statistics use every valid pair. Bounded samples are used only for plots and approximate distribution summaries, so visualisation limits do not change the primary RMSE, bias, or correlation.
+
+For a baseline RMSE $E_0$ and candidate RMSE $E_1$, the reported improvement is
+\begin{equation}
+\Delta_{\mathrm{RMSE}}=100\left(\frac{E_0-E_1}{E_0}\right)\%.
+\label{eq:improvement}
+\end{equation}
+
+\section{Chronological investigation design}
+
+The development sequence separates three questions that would otherwise be confounded: whether the hourly cloud value is aligned with the radiation interval, whether the EPA clear-sky magnitude is appropriate, and whether the published cloud-response coefficients are appropriate. The workflow is summarised in Figure~\ref{fig:workflow}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  node distance=0.75cm and 0.65cm,
+  box/.style={draw=navy, rounded corners, align=center, text width=3.25cm,
+    minimum height=1.2cm, fill=bluebox, font=\small},
+  decision/.style={box, fill=orangebox},
+  final/.style={box, fill=greenbox},
+  arrow/.style={-{Stealth[length=2.3mm]}, thick, draw=navy}
+]
+\node[box] (data) {ERA5 SSRD, total cloud fraction, time, latitude and longitude};
+\node[box, right=of data] (align) {Align hourly radiation and cloud information};
+\node[box, right=of align] (epa) {Calculate EPA clear-sky radiation};
+\node[decision, below=of epa] (clear) {Diagnose and calibrate clear-sky magnitude};
+\node[decision, left=of clear] (cloud) {Hold clear model fixed; calibrate cloud attenuation};
+\node[final, left=of cloud] (validate) {Temporal cross-validation and frozen-year evaluation};
+\draw[arrow] (data) -- (align);
+\draw[arrow] (align) -- (epa);
+\draw[arrow] (epa) -- (clear);
+\draw[arrow] (clear) -- (cloud);
+\draw[arrow] (cloud) -- (validate);
+\end{tikzpicture}
+\caption{Development sequence. Clear-sky and cloudy-condition errors are treated as linked but distinguishable modelling problems.}
+\label{fig:workflow}
+\end{figure}
+
+\section{Hourly temporal alignment}
+
+ERA5 hourly SSRD at validity time $t$ represents energy accumulated over the preceding hour. Solar geometry is consequently evaluated at the centre of that interval,
+\begin{equation}
+t_{\mathrm{centre}}=t_{\mathrm{valid}}-30\ \mathrm{minutes}.
+\label{eq:midpoint-time}
+\end{equation}
+This midpoint is a representative time for the hourly mean flux; it is not a five-minute numerical integration. The first cloud-timing experiment compared the cloud value recorded at the interval end with the symmetric proxy
+\begin{equation}
+C_{\mathrm{interval}}(t)=\frac{C(t-1\ \mathrm{h})+C(t)}{2}.
+\label{eq:cloud-interval}
+\end{equation}
+On the same \num{18966054} January 1995 daytime grid-hours, the interval proxy reduced RMSE from \SI{192.88}{\watt\per\square\metre} to \SI{188.63}{\watt\per\square\metre}, a \SI{2.20}{\percent} reduction. A large negative bias of \SI{-100.17}{\watt\per\square\metre} remained, showing that timing alignment helped modestly but could not explain the dominant magnitude error. The interval proxy was retained for subsequent stages.
+
+\section{EPA clear-sky radiation}
+
+\subsection{Solar geometry}
+
+For day of year $J$ in a year containing $N_y$ days, the annual phase is
+\begin{equation}
+\tau_d=\frac{2\pi(J-1)}{N_y}.
+\end{equation}
+Solar declination in radians is
+\begin{equation}
+\begin{aligned}
+\delta={}&0.006918-0.399912\cos\tau_d+0.070257\sin\tau_d\\
+&-0.006758\cos(2\tau_d)+0.000907\sin(2\tau_d)\\
+&-0.002697\cos(3\tau_d)+0.001480\sin(3\tau_d).
+\end{aligned}
+\label{eq:declination}
+\end{equation}
+The equation-of-time correction in hours is
+\begin{equation}
+h_e=0.170\sin\!\left[\frac{4\pi(J-80)}{373}\right]
+-0.129\sin\!\left[\frac{2\pi(J-8)}{355}\right].
+\label{eq:eot}
+\end{equation}
+Using east-positive longitude $\lambda$ in degrees and UTC expressed as decimal hours, local solar time and hour angle are
+\begin{align}
+t_{\mathrm{solar}} &= t_{\mathrm{UTC}}+\frac{\lambda}{15}+h_e, \\
+H &= \frac{2\pi}{24}\left(t_{\mathrm{solar}}-12\right).
+\end{align}
+Solar altitude is then
+\begin{equation}
+A_o=\arcsin\!\left(\sin\varphi\sin\delta+
+\cos\varphi\cos\delta\cos H\right),
+\label{eq:altitude}
+\end{equation}
+where latitude $\varphi$, declination $\delta$, and hour angle $H$ are evaluated in radians. $A_o$ is converted to degrees for the EPA polynomial.
+
+\subsection{EPA polynomial}
+
+The EPA (1971) formulation reproduced by Annear and Wells estimates clear-sky solar radiation from solar altitude \citep{AnnearWells2007}:
+\begin{equation}
+\REPA(A_o)=
+24\left(
+2.0444A_o+0.1296A_o^2-1.941\times10^{-3}A_o^3
++7.591\times10^{-6}A_o^4
+\right)\times0.1314,
+\label{eq:epa}
+\end{equation}
+in \si{\watt\per\square\metre}, with $A_o$ in degrees. The implemented value is explicitly set to zero for $A_o\leq0^{\circ}$.
+
+The EPA model was chosen as a transparent baseline requiring no aerosol, ozone, precipitable-water, or turbidity input. Its simplicity also explains why a systematic regional or seasonal magnitude discrepancy is plausible: atmospheric transmission is represented implicitly rather than from contemporaneous atmospheric composition.
+
+\section{Clear-sky magnitude diagnosis and calibration}
+
+\subsection{Low-cloud comparison subset}
+
+A clear-sky model should not be judged directly against radiation substantially attenuated by cloud. The primary clear-proxy subset is therefore defined by
+\begin{equation}
+C_{\mathrm{interval}}<0.05,
+\label{eq:clear-proxy}
+\end{equation}
+with exact-zero cloud fraction retained as a nested sensitivity audit. The threshold follows the ``less than 5\%'' operational definition used in the motivating cloud-cover comparison \citep{ClarkKonrad2024}; it is a pragmatic proxy, not proof of a cloud-free atmospheric column. In 1995, the primary proxy contains \num{9360077} of \num{227830470} valid daylight grid-hours, or \SI{4.11}{\percent}. Exact-zero cloud cover provides fewer observations and does not eliminate unrepresented aerosol, water-vapour, or cloud-property effects.
+
+\subsection{Constant through-origin scale}
+
+The first correction retains the physical zero intercept and fits
+\begin{equation}
+\widehat{R}_{\mathrm{clear}}=k\REPA,
+\qquad
+k=\frac{\sum_i{\REPA}_i{\Rref}_i}{\sum_i{\REPA}_i^2}.
+\label{eq:constant-k}
+\end{equation}
+The full-1995 development estimate is $k=1.04202$. In leave-one-month-out validation, the constant scale reduces clear-proxy RMSE from \SI{40.28}{\watt\per\square\metre} to \SI{32.64}{\watt\per\square\metre}, a \SI{18.97}{\percent} reduction. Monthly diagnostic fits nevertheless show a smooth annual pattern, motivating a constrained seasonal extension rather than twelve unrelated monthly coefficients.
+
+\subsection{First-harmonic seasonal scale}
+
+The selected clear-sky structure is
+\begin{equation}
+k(\theta)=\beta_0+\beta_c\cos\theta+\beta_s\sin\theta,
+\qquad
+\theta=\frac{2\pi(J-1)}{N_y}.
+\label{eq:seasonal-k}
+\end{equation}
+This is ordinary multiple linear regression with deterministic Fourier features. The target is $\Rref$, the three predictors are $\REPA$, $\REPA\cos\theta$, and $\REPA\sin\theta$, and no additive radiation intercept is used. The fit therefore remains zero when $\REPA$ is zero. Leave-one-month-out validation fits the three coefficients on eleven months and evaluates the held-out month, avoiding random row splitting across strongly related space--time samples.
+
+The pooled held-out clear-proxy RMSE falls to \SI{26.69}{\watt\per\square\metre}, a \SI{33.74}{\percent} reduction relative to unscaled EPA and a further \SI{18.23}{\percent} relative to the constant scale. Eleven of twelve held-out months improve. After selecting this structure, the final development-year refit is
+\begin{equation}
+k(\theta)=1.038994
++0.045024\cos\theta
+-0.001285\sin\theta.
+\label{eq:frozen-k}
+\end{equation}
+Its scale ranges from approximately $0.99395$ to $1.08404$ over the annual cycle. These coefficients describe calibration to the benchmark; they should not be interpreted as direct measurements of a particular atmospheric constituent.
+
+\section{Cloud-cover attenuation}
+
+\subsection{Published baseline}
+
+The baseline cloud correction follows the Kasten--Czeplak form used in the motivating comparison \citep{KastenCzeplak1980,ClarkKonrad2024}:
+\begin{equation}
+\Rmodel=\widehat{R}_{\mathrm{clear}}\left(1-0.75C^{3.4}\right),
+\label{eq:kc-baseline}
+\end{equation}
+where $C=C_{\mathrm{interval}}$ is bounded to $[0,1]$. This empirical bulk relation does not distinguish cloud optical depth, phase, height, vertical overlap, or whether cloud blocks the solar disc.
+
+\subsection{Generalised calibration experiment}
+
+To determine whether the published coefficients transfer to the evaluation setting, the relation is generalised as
+\begin{equation}
+\Rmodel(a,b)=\widehat{R}_{\mathrm{clear}}\left(1-aC^b\right),
+\qquad 0\leq a\leq1,\quad 0.1\leq b\leq10.
+\label{eq:kc-general}
+\end{equation}
+The coefficient $a$ controls the maximum attenuation because transmission at $C=1$ is $1-a$. The exponent $b$ controls the curvature, or how rapidly attenuation develops as cloud fraction increases.
+
+Three nested candidates are compared. C0 retains the published values $a=0.75$ and $b=3.4$. C1 fits $a$ while holding $b=3.4$, testing whether attenuation magnitude is the dominant discrepancy. C2 fits both $a$ and $b$, allowing magnitude and response curvature to change. The seasonal clear-sky model is held fixed during this comparison, and only cloudy records with $C\geq0.05$ inform the cloud coefficients.
+
+For a fixed $b$, the least-squares optimum for $a$ is obtained analytically and clipped to its physical bounds. For C2, a coarse bounded search over $b$ is followed by scalar bounded minimisation of the sum of squared errors. Exact sufficient statistics retain every valid radiation pair; a fine cloud-fraction profile is used only to make the nonlinear exponent calculation tractable at gridded scale. Sensitivity to the profile resolution is checked before selection.
+
+\section{Leakage-aware validation and final fitting}
+
+Random row splitting would mix adjacent hours and neighbouring grid cells between training and test sets, producing an overly optimistic estimate. Clear-sky structures are therefore compared by leave-one-month-out validation. Cloud structures are compared by leave-one-quarter-out validation: in each fold, three calendar quarters fit the clear and cloud parameters and the remaining quarter is evaluated without refitting. A candidate must improve pooled cloudy-condition RMSE, improve at least three of four quarters, and avoid worsening the worst held-out quarter.
+
+The final full-1995 parameters are fitted only after the C2 structure is selected. Consequently, the out-of-fold RMSE values measure model-selection performance using fold-specific parameters, while the final coefficients in Equation~\ref{eq:final-model} are the deployment candidate refitted to all development data. They are related outputs but should not be described as if the full-data coefficients generated the held-out validation scores.
+
+The following year is then used once as a frozen external evaluation. Neither the clear-sky nor cloud coefficients are fitted or selected using that year. This second-year comparison provides evidence of temporal reproducibility, although it is still only one additional year and not a universal validation.
+
+\section{Results}
+
+\subsection{Stage-wise evidence}
+
+\begin{table}[htbp]
+\centering
+\caption{Verified results from the executed notebook sequence. Improvements compare the candidate with the baseline named in the same row and are not additive across rows.}
+\label{tab:results}
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}Xrrr}
+\toprule
+Stage and scope & Comparison design & Baseline RMSE & Candidate RMSE & Reduction \\
+ & & \multicolumn{2}{c}{(\si{\watt\per\square\metre})} & (\%) \\
+\midrule
+Cloud timing, January 1995 & Common daytime pairs; end-hour cloud versus interval proxy & 192.88 & 188.63 & 2.20 \\
+Constant clear scale, 1995 & Leave one month out; unscaled EPA versus constant $k$ & 40.28 & 32.64 & 18.97 \\
+Seasonal clear scale, 1995 & Leave one month out; unscaled EPA versus harmonic $k(\theta)$ & 40.28 & 26.69 & 33.74 \\
+Cloud response, 1995 & Leave one quarter out; C0 versus C2, cloudy records & 190.90 & 107.42 & 43.73 \\
+All daylight, 1995 & Leave one quarter out; C0 versus C2 & 187.02 & 105.33 & 43.68 \\
+Frozen external year & No refitting; C0 versus C2, cloudy records & 192.16 & 108.60 & 43.49 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+For the primary 1995 cloudy-condition comparison, C0 has a mean bias of \SI{-86.31}{\watt\per\square\metre} and RMSE of \SI{190.90}{\watt\per\square\metre}. C1 reduces RMSE to \SI{110.77}{\watt\per\square\metre}, and C2 further reduces it to \SI{107.42}{\watt\per\square\metre} with mean bias \SI{2.25}{\watt\per\square\metre}. C2 improves all four held-out quarters relative to both C0 and C1. The small C2 improvement over C1---\SI{3.02}{\percent} in 1995---shows that correcting attenuation magnitude accounts for most of the gain, while allowing curvature to vary provides a smaller but repeatable benefit.
+
+In the frozen following-year evaluation, cloudy-condition RMSE is \SI{192.16}{\watt\per\square\metre} for C0, \SI{111.56}{\watt\per\square\metre} for C1, and \SI{108.60}{\watt\per\square\metre} for C2. C2 mean bias is \SI{2.02}{\watt\per\square\metre}, compared with \SI{-87.84}{\watt\per\square\metre} for C0. The similarity of the 1995 and frozen-year improvements supports temporal reproducibility of the main attenuation correction, while residual RMSE remains substantial under high-radiation and high-cloud conditions.
+
+\subsection{Final calibrated development model}
+
+The selected full-1995 deployment candidate combines the EPA equation with the seasonal clear-sky scale and fitted C2 cloud response:
+\begin{equation}
+\boxed{
+\Rmodel=
+\begin{cases}
+0, & A_o\leq0^{\circ},\\[1mm]
+\begin{aligned}
+&\REPA(A_o)
+\left[1.038994+0.045024\cos\theta-0.001285\sin\theta\right]\\[-0.5mm]
+&\qquad{}\times\left(1-0.353089\,C^{1.359782}\right)
+\end{aligned}, & A_o>0^{\circ},
+\end{cases}}
+\label{eq:final-model}
+\end{equation}
+where $\theta=2\pi(J-1)/N_y$ and $C$ is the interval-proxy total cloud fraction. The fitted $a$ and $b$ values are benchmark-calibrated empirical parameters, not revised universal Kasten--Czeplak constants.
+
+\section{Interpretation and limitations}
+
+The results show that two linked errors were present. First, the unscaled EPA clear-sky estimate had a seasonally varying magnitude discrepancy. Second, after clear-sky scaling, the published cloud relation attenuated radiation too strongly for the benchmark comparison. The nested C0--C2 experiment demonstrates why $a$ and $b$ were treated separately: C1 asks whether a change in attenuation strength is sufficient, whereas C2 tests whether the shape of the response to cloud fraction also contains transferable information.
+
+Several limits remain. Total cloud fraction is not a complete radiative description and cannot represent cloud optical thickness, cloud phase, vertical structure, aerosol loading, water vapour, or the direct--diffuse partition. The $C<0.05$ subset is a clear-sky proxy rather than an independent clear-sky observation. ERA5 is a reanalysis benchmark and may share structural biases across its radiation and cloud fields. The temporal block design reduces obvious leakage but does not establish independence among all neighbouring grid cells. Finally, two years are insufficient to demonstrate stationarity across climate regimes, so the fitted coefficients should be revalidated before application to a different region, product, resolution, or period.
+
+\section{Reproducibility and notebook sequence}
+
+The public repository preserves the chronological development as six executed notebooks. Notebook 01 establishes the January benchmark and diagnostics. Notebook 02 compares hourly cloud-timing choices and adds daily error summaries. Notebook 03 expands the clear-proxy audit to 1995 and evaluates a constant through-origin scale. Notebook 04 tests the first-harmonic seasonal scale with leave-one-month-out validation. Notebook 05 calibrates C0, C1, and C2 using leave-one-quarter-out validation and freezes the final 1995 model. Notebook 06 applies the frozen model to the following year without refitting. The presentation provides the concise diagnostic narrative, while this document records definitions, equations, assumptions, and validation boundaries.
+
+Input reanalysis files are not redistributed. Reproduction therefore requires hourly ERA5 SSRD, total cloud cover, latitude, longitude, and time coordinates arranged consistently with the notebook configuration. Environment-specific paths in the public notebooks are placeholders and must be replaced locally.
+
+\section{Conclusion}
+
+A transparent solar-geometry and cloud-cover model can reproduce the broad behaviour of surface downward shortwave radiation at very low computational cost, but the published baseline does not transfer without systematic calibration. The seasonal first-harmonic correction reduces clear-proxy held-out RMSE by \SI{33.74}{\percent}, from \SI{40.28}{\watt\per\square\metre} to \SI{26.69}{\watt\per\square\metre}. With that clear-sky structure fixed, calibrating both Kasten--Czeplak-type coefficients reduces cloudy-condition held-out RMSE by \SI{43.73}{\percent}, from \SI{190.90}{\watt\per\square\metre} to \SI{107.42}{\watt\per\square\metre}. A frozen following-year reduction of \SI{43.49}{\percent} supports reproducibility over the available period. The outcome is an interpretable approximation with explicit assumptions and demonstrable improvement, not a replacement for radiative-transfer modelling or a universally transferable parameterisation.
+
+\begin{thebibliography}{9}
+
+\bibitem[Annear and Wells(2007)]{AnnearWells2007}
+R. L. Annear and S. A. Wells.
+\newblock A comparison of five models for estimating clear-sky solar radiation.
+\newblock \emph{Water Resources Research}, 43:W10415, 2007.
+\newblock \href{https://doi.org/10.1029/2006WR005055}{doi:10.1029/2006WR005055}.
+
+\bibitem[Clark and Konrad(2024)]{ClarkKonrad2024}
+J. Clark and C. E. Konrad.
+\newblock Observations and estimates of wet-bulb globe temperature in varied microclimates.
+\newblock \emph{Journal of Applied Meteorology and Climatology}, 63:305--318, 2024.
+\newblock \href{https://doi.org/10.1175/JAMC-D-23-0078.1}{doi:10.1175/JAMC-D-23-0078.1}.
+
+\bibitem[Hersbach et~al.(2020)Hersbach, Bell, Berrisford, et~al.]{Hersbach2020}
+H. Hersbach, B. Bell, P. Berrisford, et~al.
+\newblock The ERA5 global reanalysis.
+\newblock \emph{Quarterly Journal of the Royal Meteorological Society}, 146:1999--2049, 2020.
+\newblock \href{https://doi.org/10.1002/qj.3803}{doi:10.1002/qj.3803}.
+
+\bibitem[Kasten and Czeplak(1980)]{KastenCzeplak1980}
+F. Kasten and G. Czeplak.
+\newblock Solar and terrestrial radiation dependent on the amount and type of cloud.
+\newblock \emph{Solar Energy}, 24(2):177--189, 1980.
+\newblock \href{https://doi.org/10.1016/0038-092X(80)90391-6}{doi:10.1016/0038-092X(80)90391-6}.
+
+\end{thebibliography}
+
+\end{document}

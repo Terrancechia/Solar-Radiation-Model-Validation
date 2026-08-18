@@ -1,0 +1,41 @@
+# Python and Jupyter
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Raw or derived data
+data/*
+!data/README.md
+*.nc
+*.nc4
+*.grib
+*.grb
+*.zip
+outputs/
+output/
+figures/
+
+# Logs and scheduler files
+*.log
+*.out
+*.err
+*.o[0-9]*
+*.e[0-9]*
+
+# LaTeX build products
+*.aux
+*.fdb_latexmk
+*.fls
+*.lof
+*.lot
+*.out
+*.synctex.gz
+*.toc
+
+# Operating systems and editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

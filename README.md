@@ -42,7 +42,6 @@ This sequence keeps timing error, clear-sky magnitude error, and cloud attenuati
 ```text
 .
 ├── README.md
-├── PUBLICATION_CHECKLIST.md
 ├── requirements.txt
 ├── data/
 │   └── README.md
@@ -93,7 +92,3 @@ The fitted coefficients are calibration parameters relative to ERA5 for the eval
 ## Skills demonstrated
 
 This project demonstrates scientific Python, large gridded-data processing, solar geometry, interpretable regression, bounded nonlinear optimisation, leakage-aware time-block validation, residual diagnosis, reproducible notebook design, and technical communication.
-
-## Publication note
-
-This public package excludes raw data, organisation-specific context, restricted dataset references, personal computing paths, and credentials. Before publishing, complete the manual checks in `PUBLICATION_CHECKLIST.md` and confirm that you are authorised to release internship-derived code and presentation material. No software licence has been assigned yet.
